@@ -34,7 +34,7 @@ torch.manual_seed(seed)
 
 
 # read in data
-pulmonary_df = filter_disease_data('meta2db_combined_fecal_abundances.parquet', 'pulmonary')
+pulmonary_df = filter_disease_data('data/meta2db_combined_fecal_abundances.parquet', 'pulmonary')
 
 # separate into training and outcome data
 X, y = features_outcome_split(pulmonary_df)

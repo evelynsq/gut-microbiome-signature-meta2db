@@ -12,7 +12,7 @@ from torch.utils.data import TensorDataset, DataLoader
 from torch import nn, optim
 from autoencoder_model import SupervisedAutoencoder
 
-def filter_disease_data(filename: str = 'meta2db_combined_fecal_abundances.parquet',
+def filter_disease_data(filename: str = 'data/meta2db_combined_fecal_abundances.parquet',
                         disease_category: str = 'pulmonary') -> pd.DataFrame:
     """
     Read in combined data and filter it down to studies of a certain 
