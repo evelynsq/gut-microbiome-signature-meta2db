@@ -13,12 +13,23 @@ Disease state classification of pulmonary disease studies from the [Meta2DB data
 
 - `extract`: Extract all the microbiome profile data from `meta2db_data/meta2db_microbiome profiles.zip`.
 
-- `combine`: Combine all the Meta2DB studies' genus-level fecal microbiome data together, into the file `meta2db_combined_fecal_abundances.parquet`.
+- `combine`: Combine all the Meta2DB studies' genus-level fecal microbiome data together, into the file `data/meta2db_combined_fecal_abundances.parquet`.
 
 - `run`: Perform disease state classification of Meta2DB pulmonary disease studies with model.
 
 - `clean`: Remove `meta2db_data/` subdirectory from repository.
 
+<br>
+
+## Where to Start
+
+After creating and activating your environment, you can optionally run `make combine` to create the `data/meta2db_combined_fecal_abundances.parquet` file if it does not already exist already in your `data/` subdirectory.
+
+Otherwise, you can start with `make run` to perform the full denoising autoencoder classification workflow. Please note that tuning the hyperparameters across 50 trials will take a few minutes to run.
+
+Output plots can be found in the `images/` subdirectory.
+
+<br>
 
 ## Some Noteworthy Files
 
@@ -26,8 +37,7 @@ Disease state classification of pulmonary disease studies from the [Meta2DB data
 
 - `autoencoder_model.py`: Contains the implementation of the denoising autoencoder.
 
-- `images/`: contains all the plots generated from `main.py`.
-
+<br>
 
 `make run` should give you the following final output in your terminal (seed 0):
 ```
