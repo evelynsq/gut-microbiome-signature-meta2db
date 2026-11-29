@@ -12,7 +12,7 @@ class SupervisedAutoencoder(nn.Module):
         super().__init__()
         # encoder layers
         self.dense_enc1 = nn.Linear(input_features, hidden_dim1)
-        self.dropout_enc = nn.Dropout(p=0.5)
+        self.dropout_enc = nn.Dropout(p=0.7)
         self.batch_norm_enc = nn.BatchNorm1d(hidden_dim1)
         self.dense_enc2 = nn.Linear(hidden_dim1, latent_dim)
 
@@ -39,7 +39,7 @@ class SupervisedAutoencoder(nn.Module):
         dec1 = self.lrelu(dec1)
         recon_x = self.dense_dec2(dec1) # the reconstructed input
 
-        # classification: get the logits
+        # classification: get the raw logits
         cl1_logits = self.classifier(enc2)
 
         return cl1_logits, recon_x

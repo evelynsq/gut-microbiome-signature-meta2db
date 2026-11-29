@@ -4,13 +4,15 @@ from combatlearn import ComBat
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split, StratifiedKFold
+from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import accuracy_score, roc_auc_score, confusion_matrix, ConfusionMatrixDisplay, RocCurveDisplay, f1_score
 from sklearn.preprocessing import StandardScaler
 import torch
 from torch.utils.data import TensorDataset, DataLoader
 from torch import nn, optim
 from autoencoder_model import SupervisedAutoencoder
+import optuna
+
 
 def filter_disease_data(filename: str = 'data/meta2db_combined_fecal_abundances.parquet',
                         disease_category: str = 'pulmonary') -> pd.DataFrame:
@@ -110,35 +112,42 @@ def preprocess_data(Xtrain_data: np.ndarray,
     return XSTrain, XSOther
 
 
-def train_val(XSTrain, ytrain, XSVal, noise_std: float = 0.15,
+def train_val(XSTrain, ytrain, XSVal, yval=None, noise_std: float = 0.15,
               ce_weight: float = 1, recon_weight: float = 0.1,
-              num_epochs: int = 100, batch_size: int = 64, 
-              device: str = 'cpu'):
+              num_epochs: int = 35, batch_size: int = 32, 
+              lr: float = 1e-3, weight_decay: float = 2e-2, hidden_size: int = 64, latent_size: int = 16,
+              seed: int = 0, device: str = 'cpu') -> tuple[np.ndarray, list, list, list]:
     """
     Train a model per each fold and return the predicted probabilities for 
     validation data.
     """
+    # randomize seed
+    torch.manual_seed(seed)
+
     # convert the data into tensors
     XTrain_ten = torch.tensor(XSTrain, dtype=torch.float32)
     ytrain_ten = torch.tensor(ytrain.to_numpy(), dtype=torch.long)
     XVal_ten = torch.tensor(XSVal, dtype=torch.float32).to(device)
+    yval_ten = torch.tensor(yval.to_numpy(), dtype=torch.long).to(device) if yval is not None else None
 
     train_loader = DataLoader(TensorDataset(XTrain_ten, ytrain_ten), 
                               batch_size=batch_size, shuffle=True)
 
     # autoencoder model
     model = SupervisedAutoencoder(input_features=XTrain_ten.shape[1], 
-                                  hidden_dim1=128, latent_dim=48).to(device)
+                                  hidden_dim1=hidden_size, latent_dim=latent_size).to(device)
 
     # optimizer and learning rate scheduler
-    optimizer = optim.AdamW(model.parameters(), lr=1e-3, weight_decay=2e-2)
+    optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epochs)
 
     # loss
     mse_loss = nn.MSELoss()
-    cross_entropy_loss = nn.CrossEntropyLoss()
+    cross_entropy_loss = nn.CrossEntropyLoss() # this will apply softmax internally
 
-    final_train_loss = 0
+    train_losses = []
+    val_losses = []
+    val_ce_losses = []
     for epoch in range(1, num_epochs + 1):
         model.train()
         train_loss = 0
@@ -166,66 +175,145 @@ def train_val(XSTrain, ytrain, XSVal, noise_std: float = 0.15,
             train_loss += loss.item() * len(features)
 
         scheduler.step()
-        final_train_loss = train_loss / len(train_loader.dataset)
+        train_losses.append(train_loss / len(train_loader.dataset))
 
+        # get validation loss
+        if yval_ten is not None:
+            model.eval()
+            with torch.no_grad():
+                # calculate reconstruction and cross entropy losses
+                val_logits, val_recon = model(XVal_ten)
+                val_ce = cross_entropy_loss(val_logits, yval_ten)
+                val_rec = mse_loss(val_recon, XVal_ten)
+
+                # get the combined loss
+                val_loss = (val_ce * ce_weight) + (val_rec * recon_weight)
+                val_losses.append(val_loss.item())
+                val_ce_losses.append(val_ce.item())
+
+    # final predictions on validation data and assess accuracy
     model.eval()
-    # make predictions on test data and assess accuracy
     with torch.no_grad():
         val_logits, _ = model(XVal_ten)
 
         # convert to probabilities
         probs = torch.softmax(val_logits, dim=1).cpu().numpy()
 
-    return probs, final_train_loss
+    return probs, train_losses, val_losses, val_ce_losses
 
 
-def stratified_kfold_validation(k: int, 
-                                XTrain: np.ndarray, 
-                                ytrain: np.ndarray, 
-                                disease_df: pd.DataFrame,
-                                seed: int = 0,
+def get_kfolds(XTrain, ytrain, disease_df, k=5, seed=0):
+    """Split into stratified k folds."""
+    strat = disease_df.loc[XTrain.index, "project_name"] + "_" + ytrain.astype(str)
+    skf = StratifiedKFold(k, shuffle=True, random_state=seed)
+
+    folds = [None]*k
+    for i, (train_idx, val_idx) in enumerate(skf.split(XTrain, strat)):
+        XSTrain, XSVal = preprocess_data(XTrain.iloc[train_idx, :], XTrain.iloc[val_idx, :], 
+                                       disease_df['project_name'])
+        
+        folds[i] = [XSTrain, ytrain.iloc[train_idx], XSVal, ytrain.iloc[val_idx]]
+
+    return folds
+
+# https://www.geeksforgeeks.org/deep-learning/hyperparameter-tuning-with-optuna-in-pytorch/
+def objective(trial, kfolds, ce_weight, k: int = 5, batch_size: int = 32, device: str = 'cpu', seed: int = 0):
+    """Objective function for minimizing mean validation loss across k-fold validation."""
+
+    # all the hyperparams to test for optimization
+    hidden_size = trial.suggest_int('hidden_dim1', 32, 128)
+    latent_size = trial.suggest_int('latent_dim', 8, 48)
+    lr = trial.suggest_float('lr', 1e-4, 1e-3, log=True)
+    weight_decay = trial.suggest_float('weight_decay', 1e-2, 1e-1, log=True)
+    noise_std = trial.suggest_float('noise_std', 0.1, 0.4)
+    recon_weight = trial.suggest_float('recon_weight', 0.01, 1.0, log=True)
+    num_epochs = trial.suggest_int('num_epochs', 15, 45)
+
+    # run a k-fold cross validation - optimize the mean validation loss across the folds
+    fold_ce_losses = []
+    for i, fold in enumerate(kfolds):
+        _, _, _, val_ce_losses = train_val(fold[0], fold[1], fold[2], fold[3],
+                                           noise_std=noise_std, ce_weight=ce_weight, recon_weight=recon_weight,
+                                           num_epochs=num_epochs, batch_size=batch_size, lr=lr,
+                                           weight_decay=weight_decay, hidden_size=hidden_size,
+                                           latent_size=latent_size, device=device, seed=seed + i)
+
+        # add the validation loss of the last epoch for each fold
+        fold_ce_losses.append(val_ce_losses[-1])
+
+        # Prune across folds if early folds look bad
+        trial.report(float(np.mean(fold_ce_losses)), i)
+        if trial.should_prune():
+            raise optuna.TrialPruned()
+
+    return float(np.mean(fold_ce_losses))
+
+
+def stratified_kfold_validation(kfolds, seed: int = 0, device: str = 'cpu',
+                                outfile: str | None = 'images/train_vs_val_loss.png',
+
                                 # additional parameters required by train_val
                                 noise_std: float = 0.15, 
                                 ce_weight: float = 1, 
                                 recon_weight: float = 0.1,
-                                num_epochs: int = 100, 
-                                batch_size: int = 64, 
-                                device: str = 'cpu') -> tuple[list[float], list[float]]:
+                                num_epochs: int = 35, 
+                                batch_size: int = 32, 
+                                lr: float = 1e-3,
+                                weight_decay: float = 2e-2,
+                                hidden_size: int = 64,
+                                latent_size: int = 16) -> tuple[list[float], list[float]]:
     
     """Perform stratified k-fold cross validation."""
-    # make sure we keep the same proportion of diseased patients per project in each fold
-    strat_disease_study = disease_df.loc[XTrain.index, "project_name"] + "_" + ytrain.astype(str)
-    skf = StratifiedKFold(k, shuffle=True, random_state=seed)
 
+    k = len(kfolds)
     validation_accur = [None]*k
     validation_aucs = [None]*k
+    all_train_losses = [None]*k
+    all_val_losses = [None]*k
 
-    # be sure to also stratify while keeping same disease + study proportions
-    for i, (train_index, val_index) in enumerate(skf.split(XTrain, strat_disease_study)):
+    # use the folds we already computed, try out the model on this
+    for i, (XSTrain, ytrain, XSVal, yval) in enumerate(kfolds):
 
-        # get the train and validation data of the current fold
-        ytrain_split = ytrain.iloc[train_index]
-        yval_split = ytrain.iloc[val_index]
+        val_probs, train_losses, val_losses, _ = train_val(XSTrain, ytrain, XSVal, yval, 
+                                                        lr = lr, weight_decay=weight_decay,
+                                                        hidden_size=hidden_size, latent_size=latent_size,
+                                                        noise_std=noise_std, ce_weight=ce_weight, 
+                                                        recon_weight=recon_weight, num_epochs=num_epochs, 
+                                                        batch_size=batch_size, device=device, seed=seed + i)
 
-        # preprocess + split the current fold data, then train on the processed data
-        XSTrain_split, XSVal_split = preprocess_data(XTrain.iloc[train_index,:], 
-                                                    XTrain.iloc[val_index,:], disease_df['project_name'])
-        val_probs, train_loss = train_val(XSTrain_split, ytrain_split, XSVal_split,
-                                          noise_std=noise_std, ce_weight=ce_weight, recon_weight=recon_weight,
-                                          num_epochs=num_epochs, batch_size=batch_size, device=device)
+        # save the current new losses
+        all_train_losses[i] = train_losses
+        all_val_losses[i] = val_losses
 
         # get predictions from the probabilities returned - take the label with highest prob
         predY = np.argmax(val_probs, axis=1)
         prob_diseased = val_probs[:, 1]
 
         # get accuracy and AUC of current prediction
-        accur = accuracy_score(yval_split, predY)
-        auc = roc_auc_score(yval_split, prob_diseased)
+        accur = accuracy_score(yval, predY)
+        auc = roc_auc_score(yval, prob_diseased)
 
         validation_accur[i] = accur
         validation_aucs[i] = auc
 
-        print(f"Fold {i+1} - Final train loss: {train_loss:.5f}, Validation accuracy: {accur:.5f}, Validation AUC: {auc:.5f}")
+        print(f"Fold {i+1} - Final train loss: {train_losses[-1]:.5f}, Final validation loss: {val_losses[-1]:.5f}, Validation accuracy: {accur:.5f}, Validation AUC: {auc:.5f}")
+
+
+    # save a plot of mean train vs. validation loss to file
+    if outfile:
+        xplot = range(1, num_epochs + 1)
+        train_mean = np.mean(all_train_losses, axis=0)
+        val_mean = np.mean(all_val_losses, axis=0)
+
+        plt.figure(figsize=(7, 5))
+        plt.plot(xplot, train_mean, label='Mean Train Loss')
+        plt.plot(xplot, val_mean, label='Mean Validation Loss')
+        plt.xlabel('Epoch')
+        plt.ylabel('Weighted Loss')
+        plt.title(f"Average Training vs. Validation Loss Across {k}-Fold CV")
+        plt.legend()
+        plt.tight_layout()
+        plt.savefig(outfile, dpi=300)
 
     return validation_accur, validation_aucs
 

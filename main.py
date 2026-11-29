@@ -12,21 +12,14 @@ from sklearn.neural_network import MLPClassifier
 from skbio.stats.composition import clr
 from utils import *
 import torch
+import optuna
 print("Finished importing libraries")
 
 
 # Parameters for autoencoder model
-# set up device for use based on what is available
-device = 'cuda' if torch.cuda.is_available() else 'cpu'
-batch_size = 64
-num_epochs = 100
-
-# weights for classification and reconstruction loss
-recon_weight = 0.1
-ce_weight = 1
-
-# level of noise to add on input features
-noise_std = 0.15
+device = 'cuda' if torch.cuda.is_available() else 'cpu' # set up device for use based on what is available
+batch_size = 32
+num_epochs = 35
 
 seed = 0
 np.random.seed(seed)
@@ -48,6 +41,7 @@ clr_abundances = clr(X + pseudo_count)
 clr_df = pd.DataFrame(clr_abundances, columns=X.columns, index=X.index)
 print("CLR transformed data...")
 
+
 # Train/test split data
 strat_disease_study = pulmonary_df['project_name'] + "_" + y.astype(str)
 XTrain, XTest, ytrain, ytest = train_test_split(clr_df, y, test_size=0.2,
@@ -55,48 +49,55 @@ XTrain, XTest, ytrain, ytest = train_test_split(clr_df, y, test_size=0.2,
                                                 stratify=strat_disease_study) # stratify by disease status + study
 print("Data has been split into 80/20 train vs. test...")
 
-# Batch correct with combatlearn + scale data with StandardScaler
-XSTrain, XSTest = preprocess_data(XTrain, XTest, pulmonary_df['project_name'])
-print("Batch correction has been applied and features have been standardized...\n")
 
-# baseline MLP for comparison - will remove this later
-baseline_mlp = """
-print("Running a baseline MLP...")
-mlp = MLPClassifier(
-    hidden_layer_sizes=(64, 32),
-    activation="relu",
-    solver="adam",
-    alpha=0.1,
-    max_iter=500,
-    early_stopping=True,
-    random_state=42)
-
-mlp.fit(XSTrain, ytrain)
-predY = mlp.predict(XSTest)
-print(f"MLP Test Accuracy: {accuracy_score(ytest, predY)}")
-
-predY_prob = mlp.predict_proba(XSTest)[:, 1]
-auc = roc_auc_score(ytest, predY_prob)
-print(f"MLP ROC AUC: {auc}\n")"""
-
-
-# StratifiedKFold validation on the training/validation data
-print("Performing stratified k-fold cross validation...")
+# tune hyperparameters with Optuna
 k = 5
-validation_accur, validation_aucs = stratified_kfold_validation(k, XTrain, ytrain, pulmonary_df)
-print(f"\nFinal validation accuracies for each fold:\n {validation_accur}")
-print(f"Final validation AUCs for each fold:\n {validation_aucs}\n")
+kfolds = get_kfolds(XTrain, ytrain, pulmonary_df, k=5, seed=seed)
+print(f"Compute {k} folds to use during hyperparameter tuning...")
+
+# fix the cross entropy loss weight + only vary recon_weight, because the ratio between them is what matters
+ce_weight = 1
+study = optuna.create_study(direction='minimize')
+study.optimize(lambda trial: objective(trial, kfolds, ce_weight=ce_weight, 
+                                       k=k, batch_size=batch_size, device=device), n_trials=50)
+print(f"Best Hyperparameters: {study.best_params}")
+
+# get the best hyperparameters found for final model
+hidden_size = study.best_params['hidden_dim1']
+latent_size = study.best_params['latent_dim']
+lr = study.best_params['lr']
+weight_decay = study.best_params['weight_decay']
+noise_std = study.best_params['noise_std']
+recon_weight = study.best_params['recon_weight']
+num_epochs = study.best_params['num_epochs']
+
+# final StratifiedKFold validation
+print("Performing stratified k-fold cross validation with the final hyperparameters...")
+k = 5
+val_accur, val_aucs = stratified_kfold_validation(kfolds, seed, device, 
+                                                  noise_std=noise_std, ce_weight=ce_weight,
+                                                  recon_weight=recon_weight, num_epochs=num_epochs,
+                                                  lr=lr, weight_decay=weight_decay, hidden_size=hidden_size,
+                                                  latent_size=latent_size)
+
+print(f"\nFinal validation accuracies for each fold:\n {val_accur}")
+print(f"Final validation AUCs for each fold:\n {val_aucs}\n")
 
 
 # Evaluate on the test data now (was held out previously)
 # preprocess the train and test data
 XSTrain, XSTest = preprocess_data(XTrain, XTest, pulmonary_df['project_name'])
 
-# get probabilities and final loss from training and test evaluation
-probs, final_train_loss = train_val(XSTrain, ytrain, XSTest, 
-                                    noise_std, ce_weight, recon_weight, 
-                                    num_epochs, batch_size, device)
-prob_diseased = probs[:, 1]
+# get final probabilities from training and test evaluation with new hyperparams
+probs, _, _, _ = train_val(XSTrain, ytrain, XSTest, None,
+                            noise_std=noise_std, 
+                            ce_weight=ce_weight,
+                            recon_weight=recon_weight,
+                            num_epochs=num_epochs,
+                            lr=lr, weight_decay=weight_decay, 
+                            hidden_size=hidden_size,
+                            latent_size=latent_size, device=device)
+prob_diseased = probs[:,1]
 predY = np.argmax(probs, axis=1)
 
 test_accur = accuracy_score(ytest, predY)
@@ -114,4 +115,10 @@ plot_confusion(ytest, predY, display_labels, outfile=cm_filename)
 roc_filename = 'images/roc-curve-test-set.png'
 plot_roc_curve(ytest, prob_diseased, outfile=roc_filename)
 
-print("Test set metric plots have been saved to the 'images' subdirectory.")
+print("Plots have been saved to the 'images' subdirectory.")
+
+
+# Maybe later: compare to other models (logistic regression)
+
+
+# Maybe later: see how we can get the microbiota features that are driving the predictions
