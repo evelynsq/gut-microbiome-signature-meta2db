@@ -1,5 +1,8 @@
 """
 Helper functions used in supervised denoising autoencoder classification workflow.
+
+Idea behind Optuna in Pytorch:
+https://www.geeksforgeeks.org/deep-learning/hyperparameter-tuning-with-optuna-in-pytorch/
 """
 
 from combatlearn import ComBat
@@ -44,7 +47,21 @@ def filter_disease_data(filename: str = 'data/meta2db_combined_fecal_abundances.
     return disease_cat_df
 
 def features_outcome_split(disease_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
-    """Split data into its microbiota features and the disease status outcome."""
+    """
+    Split data into its microbiome features and the disease status outcome.
+    
+    Parameters
+    ----------
+    disease_df
+        Dataframe containing the filtered Meta2DB data for a certain disease category.
+
+    Returns
+    -------
+    X
+        The microbiome features abundance data of each subject
+    y
+        The encoded disease status of each subject
+    """
     # take only numeric feature columns for X - drop other metadata
     X = disease_df.select_dtypes(include='number').copy()
     y = disease_df['health_disease_stat']
@@ -60,6 +77,17 @@ def filter_feature_presence(train_data: pd.DataFrame, percentage: float = 0.15) 
     """
     Filter to only keep features present in at least a certain 
     percentage of samples of training data.
+
+    Parameters
+    ----------
+    train_data
+        Training data we will filter the features presence by
+    percentage
+        Percentage of samples that the feature must have non-zero abundance of to be kept
+    
+    Returns
+    -------
+    The training data containing only features present in a certain percentage of samples.
     """
     min_samples = int(percentage * train_data.shape[0])
     features_kept = (train_data > 0).sum() >= min_samples
@@ -78,11 +106,15 @@ def batch_correct_study(XTrain: pd.DataFrame,
     Parameters
     ----------
     XTrain
-        feature training data
+        Feature training data
     XTest
-        feature testing data
+        Feature testing data
     project_labels
-        the corresponding project study labels for every sample in disease dataframe
+        The project study labels for every sample in disease dataframe
+
+    Returns
+    -------
+    The batch corrected training and testing data.
     """
     # filter out non-zero variance features in the training data - might throw error with ComBat
     nonzero_var_cols = XTrain.columns[XTrain.var() > 1e-8]
@@ -103,6 +135,17 @@ def preprocess_data(Xtrain_data: np.ndarray,
     """
     Fit ComBat batch correction and scaling features with training data, then 
     apply transformations to a secondary dataset (i.e. validation or test set).
+
+    Parameters
+    ----------
+    Xtrain_data
+        Training data to be preprocessed
+    Xother_data
+        Validation or test data to be preprocessed
+
+    Returns
+    -------
+    The training and validation/test data which has been batch corrected and standardized.
     """
     Xtrain_batch_corr, Xother_batch_corr = batch_correct_study(Xtrain_data, Xother_data, project_labels)
 
@@ -114,16 +157,30 @@ def preprocess_data(Xtrain_data: np.ndarray,
     return XSTrain, XSOther
 
 
-def train_val(XSTrain, ytrain, XSVal, yval=None, noise_std: float = 0.15,
-              ce_weight: float = 1, recon_weight: float = 0.1,
-              num_epochs: int = 35, batch_size: int = 32, DArate: float = 0.7,
-              lr: float = 1e-3, weight_decay: float = 2e-2, hidden_size: int = 64, 
-              latent_size: int = 16, seed: int = 0, device: str = 'cpu') -> tuple[np.ndarray, list, list, list]:
+def train_val(XSTrain: np.ndarray, ytrain: np.ndarray, XSVal: np.ndarray, 
+              yval: np.ndarray | None =None, 
+              # hyperparameters for model
+              noise_std: float = 0.15, 
+              ce_weight: float = 1, 
+              recon_weight: float = 0.1,
+              num_epochs: int = 35, 
+              batch_size: int = 32,
+              DArate: float = 0.7,
+              lr: float = 1e-3, 
+              weight_decay: float = 2e-2, 
+              hidden_size: int = 64, 
+              latent_size: int = 16, 
+              seed: int = 0, device: str = 'cpu') -> tuple[np.ndarray, list, list, list]:
     """
     Train a model per each fold and return the predicted probabilities for 
-    validation data.
+    validation data, along with total training loss, total validation loss, 
+    and cross entropy validation losses.
+
+    Returns
+    -------
+    Model's prediction probabilities, total training/validation losses,
+    and cross-entropy specific validation losses.
     """
-    # randomize seed
     torch.manual_seed(seed)
 
     # convert the data into tensors
@@ -148,6 +205,7 @@ def train_val(XSTrain, ytrain, XSVal, yval=None, noise_std: float = 0.15,
     mse_loss = nn.MSELoss()
     cross_entropy_loss = nn.CrossEntropyLoss() # this will apply softmax internally
 
+    # train the model
     train_losses = []
     val_losses = []
     val_ce_losses = []
@@ -169,9 +227,9 @@ def train_val(XSTrain, ytrain, XSVal, yval=None, noise_std: float = 0.15,
             logits, recon_features = model(noisy_features)
 
             # check loss
-            ce_loss = cross_entropy_loss(logits, labels) # logits
-            recon_loss = mse_loss(recon_features, features) # reconstruction loss
-            loss = (ce_loss * ce_weight) + (recon_loss * recon_weight) # overall loss
+            ce_loss = cross_entropy_loss(logits, labels)                # cross entropy loss
+            recon_loss = mse_loss(recon_features, features)             # reconstruction loss
+            loss = (ce_loss * ce_weight) + (recon_loss * recon_weight)  # overall loss
 
             loss.backward()
             optimizer.step()
@@ -205,23 +263,64 @@ def train_val(XSTrain, ytrain, XSVal, yval=None, noise_std: float = 0.15,
     return probs, train_losses, val_losses, val_ce_losses
 
 
-def get_kfolds(XTrain, ytrain, disease_df, k=5, seed=0):
-    """Split into stratified k folds."""
+def get_kfolds(XTrain, ytrain, disease_df, k=5, seed=0) -> list[list[np.ndarray]]:
+    """
+    Split data into stratified k folds.
+    
+    Parameters
+    ----------
+    XTrain
+        Training feature data
+    ytrain
+        Training outcome data
+    disease_df
+        The project study labels for every sample in disease dataframe, to stratify data by
+    k
+        The number of folds
+    seed
+        Seed for reproducibility
+    
+    Returns
+    -------
+    Training and validation data splits per each fold
+    """
     strat = disease_df.loc[XTrain.index, "project_name"] + "_" + ytrain.astype(str)
     skf = StratifiedKFold(k, shuffle=True, random_state=seed)
 
     folds = [None]*k
     for i, (train_idx, val_idx) in enumerate(skf.split(XTrain, strat)):
         XSTrain, XSVal = preprocess_data(XTrain.iloc[train_idx, :], XTrain.iloc[val_idx, :], 
-                                       disease_df['project_name'])
+                                         disease_df['project_name'])
         
         folds[i] = [XSTrain, ytrain.iloc[train_idx], XSVal, ytrain.iloc[val_idx]]
 
     return folds
 
-# https://www.geeksforgeeks.org/deep-learning/hyperparameter-tuning-with-optuna-in-pytorch/
+
 def objective(trial, kfolds, ce_weight, batch_size: int = 32, device: str = 'cpu', seed: int = 0):
-    """Objective function for minimizing mean validation loss across k-fold validation."""
+    """
+    Objective function for minimizing mean validation loss across k folds. Used by Optuna
+    to determine optimal hyperparameters for model.
+
+    Parameters
+    ----------
+    trial
+        optuna.trial.Trial object created when we attempt to optimize for hyperparameters
+    kfolds
+        Precomputed k folds to be used in the objective function
+    ce_weight
+        Weight for cross entropy loss, which we will focus on minimizing in this objective function
+    batch_size
+        Mini batch size used during training/validation
+    device
+        Device which the tensors will live and be operated on
+    seed
+        Seed for reproducibility
+
+    Returns
+    -------
+    The mean cross entropy loss across k folds, the objective to minimize
+    """
 
     # all the hyperparams to test for optimization
     hidden_size = trial.suggest_int('hidden_dim1', 32, 128)
@@ -256,9 +355,9 @@ def objective(trial, kfolds, ce_weight, batch_size: int = 32, device: str = 'cpu
     return float(np.mean(fold_ce_losses))
 
 
-def stratified_kfold_validation(kfolds, seed: int = 0, device: str = 'cpu',
+def stratified_kfold_validation(kfolds,
+                                seed: int = 0, device: str = 'cpu',
                                 outfile: str | None = 'images/train_vs_val_loss.png',
-
                                 # additional parameters required by train_val
                                 noise_std: float = 0.15, 
                                 ce_weight: float = 1, 
@@ -270,9 +369,10 @@ def stratified_kfold_validation(kfolds, seed: int = 0, device: str = 'cpu',
                                 weight_decay: float = 2e-2,
                                 hidden_size: int = 64,
                                 latent_size: int = 16) -> tuple[list[float], list[float]]:
+    """
+    Perform stratified k-fold cross validation with model, given a set of precomputed folds.
+    """
     
-    """Perform stratified k-fold cross validation."""
-
     k = len(kfolds)
     validation_accur = [None]*k
     validation_aucs = [None]*k
@@ -317,6 +417,7 @@ def stratified_kfold_validation(kfolds, seed: int = 0, device: str = 'cpu',
         plt.plot(xplot, train_mean, label='Mean Train Loss')
         plt.plot(xplot, val_mean, label='Mean Validation Loss')
         plt.xlabel('Epoch')
+        plt.xticks(xplot)
         plt.ylabel('Weighted Loss')
         plt.title(f"Average Training vs. Validation Loss Across {k}-Fold CV")
         plt.legend()

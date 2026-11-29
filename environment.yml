@@ -1,4 +1,4 @@
-name: gut-microbiota-pulmonary
+name: gut-microbiome-pulmonary
 channels:
  - conda-forge
  - defaults

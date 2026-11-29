@@ -9,15 +9,15 @@ download:
 	zenodo_get 17315984 -o ./meta2db_data
 
 # extract all the microbiome profile data from .zip
-extract:
+extract: meta2db_data/meta2db_microbiome profiles.zip
 	unzip "./meta2db_data/meta2db_microbiome profiles.zip" -d ./meta2db_data
 
 # combine all the Meta2DB studies' genus-level fecal microbiome data together
-combine:
+combine: combine_meta2db_data.py
 	python combine_meta2db_data.py
 
 # perform disease state classification of Meta2DB pulmonary disease studies with model
-run: utils.py
+run: utils.py main.py
 	python main.py
 
 clean:

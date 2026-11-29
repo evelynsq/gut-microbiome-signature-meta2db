@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, roc_auc_score, f1_score
-from sklearn.neural_network import MLPClassifier
 from skbio.stats.composition import clr
 from utils import *
 import torch
@@ -114,7 +113,7 @@ plot_confusion(ytest, predY, display_labels, outfile=cm_filename)
 roc_filename = 'images/roc-curve-test-set.png'
 plot_roc_curve(ytest, prob_diseased, outfile=roc_filename)
 
-print("Plots have been saved to the 'images' subdirectory.")
+print("Plots have been saved to the 'images/' subdirectory.")
 
 
 # Later: plot other metrics like F1 score / precision/recall curve, etc.
