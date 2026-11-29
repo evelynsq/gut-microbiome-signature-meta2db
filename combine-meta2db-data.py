@@ -1,11 +1,6 @@
 """
 Script to combine all the Meta2DB studies' genus-level data specific to the gut microbiome.
 
-IMPORTANT: 
-you don't need to run this script again if you want to look at only genus-level data.
-just use the output file 'meta2db_combined_fecal_abundances.parquet' downstream,
-start from '2_preprocess-neurological-data.py'.
-
 Meta2DB metadata and microbiome profiles can be downloaded at either of these links:
 - https://zenodo.org/records/17315984
 - https://gdo-meta2db.llnl.gov/downloads
@@ -24,7 +19,7 @@ print(f"Shape of fecal sample metadata: {meta.shape}")
 # rename some metadata study names to more programmatically find those studies later
 fecal_meta['project_name'] = fecal_meta['project_name'].replace('iHMP_IBD', '2022_IHMP')
 
-meta_cols = ['project_name', 'disease_category', 'health_disease_stat', 'host_age', 'host_sex']
+meta_cols = ['project_name', 'disease_category', 'health_disease_stat']
 all_abundances = []
 all_metas = []
 
@@ -103,10 +98,10 @@ final_df = pd.concat([combined_meta, combined_abundances], axis=1)
 print("Done combining the metadata and the combined abundances together")
 
 # save to file
-final_df.to_parquet("meta2db_combined_fecal_abundances.parquet", engine="pyarrow")
+final_df.to_parquet("data/meta2db_combined_fecal_abundances.parquet", engine="pyarrow")
 print("Finished saving to parquet...")
 
-# final_df.to_csv("meta2db_combined_fecal_abundances.csv")
+# final_df.to_csv("data/meta2db_combined_fecal_abundances.csv")
 # print("Finished saving to csv...")
 
 print(f"{final_df.shape[0]} x {final_df.shape[1]} combined dataframe saved to file.")

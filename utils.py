@@ -1,4 +1,6 @@
-"""Helper functions"""
+"""
+Helper functions used in supervised denoising autoencoder classification workflow.
+"""
 
 from combatlearn import ComBat
 import matplotlib.pyplot as plt
@@ -114,9 +116,9 @@ def preprocess_data(Xtrain_data: np.ndarray,
 
 def train_val(XSTrain, ytrain, XSVal, yval=None, noise_std: float = 0.15,
               ce_weight: float = 1, recon_weight: float = 0.1,
-              num_epochs: int = 35, batch_size: int = 32, 
-              lr: float = 1e-3, weight_decay: float = 2e-2, hidden_size: int = 64, latent_size: int = 16,
-              seed: int = 0, device: str = 'cpu') -> tuple[np.ndarray, list, list, list]:
+              num_epochs: int = 35, batch_size: int = 32, DArate: float = 0.7,
+              lr: float = 1e-3, weight_decay: float = 2e-2, hidden_size: int = 64, 
+              latent_size: int = 16, seed: int = 0, device: str = 'cpu') -> tuple[np.ndarray, list, list, list]:
     """
     Train a model per each fold and return the predicted probabilities for 
     validation data.
@@ -135,7 +137,8 @@ def train_val(XSTrain, ytrain, XSVal, yval=None, noise_std: float = 0.15,
 
     # autoencoder model
     model = SupervisedAutoencoder(input_features=XTrain_ten.shape[1], 
-                                  hidden_dim1=hidden_size, latent_dim=latent_size).to(device)
+                                  hidden_dim1=hidden_size, latent_dim=latent_size, 
+                                  DArate = DArate).to(device)
 
     # optimizer and learning rate scheduler
     optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
@@ -217,26 +220,30 @@ def get_kfolds(XTrain, ytrain, disease_df, k=5, seed=0):
     return folds
 
 # https://www.geeksforgeeks.org/deep-learning/hyperparameter-tuning-with-optuna-in-pytorch/
-def objective(trial, kfolds, ce_weight, k: int = 5, batch_size: int = 32, device: str = 'cpu', seed: int = 0):
+def objective(trial, kfolds, ce_weight, batch_size: int = 32, device: str = 'cpu', seed: int = 0):
     """Objective function for minimizing mean validation loss across k-fold validation."""
 
     # all the hyperparams to test for optimization
     hidden_size = trial.suggest_int('hidden_dim1', 32, 128)
-    latent_size = trial.suggest_int('latent_dim', 8, 48)
+    latent_frac = trial.suggest_float('latent_frac', 0.1, 0.75) # latent needs to be a certain fraction of the hidden size
+    latent_size = max(8, int(latent_frac * hidden_size))
     lr = trial.suggest_float('lr', 1e-4, 1e-3, log=True)
     weight_decay = trial.suggest_float('weight_decay', 1e-2, 1e-1, log=True)
     noise_std = trial.suggest_float('noise_std', 0.1, 0.4)
     recon_weight = trial.suggest_float('recon_weight', 0.01, 1.0, log=True)
+    DArate = trial.suggest_float('DArate', 0.1, 0.7)
     num_epochs = trial.suggest_int('num_epochs', 15, 45)
 
     # run a k-fold cross validation - optimize the mean validation loss across the folds
     fold_ce_losses = []
     for i, fold in enumerate(kfolds):
         _, _, _, val_ce_losses = train_val(fold[0], fold[1], fold[2], fold[3],
-                                           noise_std=noise_std, ce_weight=ce_weight, recon_weight=recon_weight,
-                                           num_epochs=num_epochs, batch_size=batch_size, lr=lr,
-                                           weight_decay=weight_decay, hidden_size=hidden_size,
-                                           latent_size=latent_size, device=device, seed=seed + i)
+                                           noise_std=noise_std, ce_weight=ce_weight, 
+                                           recon_weight=recon_weight, num_epochs=num_epochs, 
+                                           batch_size=batch_size, DArate=DArate,
+                                           lr=lr, weight_decay=weight_decay, 
+                                           hidden_size=hidden_size, latent_size=latent_size, 
+                                           device=device, seed=seed + i)
 
         # add the validation loss of the last epoch for each fold
         fold_ce_losses.append(val_ce_losses[-1])
@@ -258,6 +265,7 @@ def stratified_kfold_validation(kfolds, seed: int = 0, device: str = 'cpu',
                                 recon_weight: float = 0.1,
                                 num_epochs: int = 35, 
                                 batch_size: int = 32, 
+                                DArate: float = 0.7,
                                 lr: float = 1e-3,
                                 weight_decay: float = 2e-2,
                                 hidden_size: int = 64,
@@ -278,8 +286,9 @@ def stratified_kfold_validation(kfolds, seed: int = 0, device: str = 'cpu',
                                                         lr = lr, weight_decay=weight_decay,
                                                         hidden_size=hidden_size, latent_size=latent_size,
                                                         noise_std=noise_std, ce_weight=ce_weight, 
-                                                        recon_weight=recon_weight, num_epochs=num_epochs, 
-                                                        batch_size=batch_size, device=device, seed=seed + i)
+                                                        DArate=DArate, recon_weight=recon_weight, 
+                                                        num_epochs=num_epochs, batch_size=batch_size, 
+                                                        device=device, seed=seed + i)
 
         # save the current new losses
         all_train_losses[i] = train_losses
@@ -305,7 +314,6 @@ def stratified_kfold_validation(kfolds, seed: int = 0, device: str = 'cpu',
         train_mean = np.mean(all_train_losses, axis=0)
         val_mean = np.mean(all_val_losses, axis=0)
 
-        plt.figure(figsize=(7, 5))
         plt.plot(xplot, train_mean, label='Mean Train Loss')
         plt.plot(xplot, val_mean, label='Mean Validation Loss')
         plt.xlabel('Epoch')
@@ -318,8 +326,7 @@ def stratified_kfold_validation(kfolds, seed: int = 0, device: str = 'cpu',
     return validation_accur, validation_aucs
 
 
-def plot_confusion(ytest, predY, display_labels: list, 
-                   outfile = None):
+def plot_confusion(ytest, predY, display_labels: list, outfile = None):
     """Plot and optionally save confusion matrix to file."""
     cm = confusion_matrix(ytest, predY)
     ConfusionMatrixDisplay(cm, display_labels=display_labels).plot(cmap='Blues')
