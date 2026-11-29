@@ -14,7 +14,7 @@ extract:
 
 # combine all the Meta2DB studies' genus-level fecal microbiome data together
 combine:
-	python combine-meta2db-data.py
+	python combine_meta2db_data.py
 
 # perform disease state classification of Meta2DB pulmonary disease studies with model
 run: utils.py

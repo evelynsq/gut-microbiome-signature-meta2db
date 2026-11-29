@@ -58,3 +58,5 @@ Final validation AUCs for each fold:
 
 Test accuracy: 0.9306930693069307, Test AUC: 0.9766393442622952
 ```
+
+Please read through the code so we can all have a good baseline understanding before the presentation!! And let me know if anything is unclear :)
