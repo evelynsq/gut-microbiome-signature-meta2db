@@ -222,4 +222,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# macOS Finder metadata
 .DS_Store
+
+# Meta2DB data files
+meta2db_data/
