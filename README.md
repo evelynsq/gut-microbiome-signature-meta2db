@@ -1,16 +1,50 @@
-# Gut Microbiome Neurological Disease State Classification
+# Gut Microbiome Pulmonary Disease State Classification
 
-Important files:
-
-1. `1_combine-meta2db-data.py`: This is the script used to combine all the Meta2DB studies' data into a (Sample x Genus Features) matrix. Contains some metadata related to disease category, health status, age, and sex.
-2. `meta2db_combined_fecal_abundances.parquet`: This is the output of the above script. This will be used downstream for preprocessing and model building.
-3. `2_preprocess-neurological-data.py`: This is what should be used as the foundation for building your deep learning model. It already corrects for study batch effect, does transformation, train/test split, scaling. You should copy this file and add your own model implementation on the bottom.
+Disease state classification of pulmonary disease studies from the [Meta2DB database](https://academic.oup.com/bioinformatics/article/42/7/btag422/8723243).
 
 
 ## Makefile Targets Information
 
-- `environment`: Create conda environment. You can activate this with `conda activate gut-microbiota-pulmonary`.
+- `environment`: Create conda environment. Activate this environment with `conda activate gut-microbiota-pulmonary`.
 
 - `update`: Update existing conda environment if needed.
 
+- `download`: Download Meta2DB files via Zenodo API. Data will be found in `meta2db_data/` subfolder.
+
+- `extract`: Extract all the microbiome profile data from `meta2db_data/meta2db_microbiome profiles.zip`.
+
 - `combine`: Combine all the Meta2DB studies' genus-level fecal microbiome data together, into the file `meta2db_combined_fecal_abundances.parquet`.
+
+- `run`: Perform disease state classification of Meta2DB pulmonary disease studies with model.
+
+- `clean`: Remove `meta2db_data/` subdirectory from repository.
+
+
+## Some Noteworthy Files
+
+- `utils.py`: Helper functions that are used in the `main.py` workflow. (Still need to clean up this documentation)
+
+- `autoencoder_model.py`: Contains the implementation of the denoising autoencoder.
+
+- `images/`: contains all the plots generated from `main.py`.
+
+
+`make run` should give you the following final output in your terminal (seed 0):
+```
+Best Hyperparameters: {'hidden_dim1': 126, 'latent_frac': 0.4931495878342799, 'lr': 0.0005486098228809554, 'weight_decay': 0.010944295036553198, 'noise_std': 0.18484208877292288, 'recon_weight': 0.017393745944806985, 'DArate': 0.27768411851328695, 'num_epochs': 18}
+
+Performing stratified k-fold cross validation with the final hyperparameters...
+
+Fold 1 - Final train loss: 0.16585, Final validation loss: 0.35063, Validation accuracy: 0.87654, Validation AUC: 0.92903
+Fold 2 - Final train loss: 0.19915, Final validation loss: 0.32964, Validation accuracy: 0.87654, Validation AUC: 0.94962
+Fold 3 - Final train loss: 0.16144, Final validation loss: 0.34817, Validation accuracy: 0.85185, Validation AUC: 0.93304
+Fold 4 - Final train loss: 0.18814, Final validation loss: 0.31626, Validation accuracy: 0.86250, Validation AUC: 0.94531
+Fold 5 - Final train loss: 0.16183, Final validation loss: 0.36692, Validation accuracy: 0.82500, Validation AUC: 0.91862
+
+Final validation accuracies for each fold:
+ [0.8765432098765432, 0.8765432098765432, 0.8518518518518519, 0.8625, 0.825]
+Final validation AUCs for each fold:
+ [0.9290322580645161, 0.9496173469387755, 0.9330357142857143, 0.9453125, 0.9186197916666666]
+
+Test accuracy: 0.9306930693069307, Test AUC: 0.9766393442622952
+```
