@@ -2,8 +2,6 @@ name: gut-microbiota-pulmonary
 channels:
  - conda-forge
  - defaults
-
-# add any additional dependencies needed
 dependencies:
  - python=3.10
  - ipykernel
