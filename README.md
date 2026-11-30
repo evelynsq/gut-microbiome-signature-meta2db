@@ -24,7 +24,7 @@ Supervised denoising autoencoder workflow for disease state classification of su
 
 Begin by creating your environment with `make environment`, and activate it with `conda activate gut-microbiome-pulmonary`.
 
-Afterwards, you can optionally run `make combine` to create the `data/meta2db_combined_fecal_abundances.parquet` file if it does not already exist already in your `data/` subdirectory.
+Afterwards, you can optionally download the Meta2DB data with `make download`, then run `make combine` to create the `data/meta2db_combined_fecal_abundances.parquet` file if it does not already exist already in your `data/` subdirectory.
 
 Otherwise, you can start with `make run` to perform the full denoising autoencoder classification workflow. Please note that tuning the hyperparameters across 50 trials will take a few minutes to run.
 

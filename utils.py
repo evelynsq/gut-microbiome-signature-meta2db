@@ -357,7 +357,7 @@ def objective(trial, kfolds, ce_weight, batch_size: int = 32, device: str = 'cpu
 
 def stratified_kfold_validation(kfolds,
                                 seed: int = 0, device: str = 'cpu',
-                                outfile: str | None = 'images/train_vs_val_loss.png',
+                                outfile: str | None = 'images/train-vs-val-loss.png',
                                 # additional parameters required by train_val
                                 noise_std: float = 0.15, 
                                 ce_weight: float = 1, 

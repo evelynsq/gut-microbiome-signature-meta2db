@@ -54,7 +54,7 @@ k = 5
 kfolds = get_kfolds(XTrain, ytrain, pulmonary_df, k=5, seed=seed)
 print(f"Compute {k} folds to use during hyperparameter tuning...")
 
-# fix the cross entropy loss weight + only vary recon_weight, because the ratio between them is what matters
+# keep the cross entropy loss weight constant + only vary recon_weight, because the ratio between them is what matters
 ce_weight = 1
 study = optuna.create_study(direction='minimize', sampler=optuna.samplers.TPESampler(seed=seed))
 study.optimize(lambda trial: objective(trial, kfolds, ce_weight=ce_weight,
@@ -100,7 +100,8 @@ predY = np.argmax(probs, axis=1)
 
 test_accur = accuracy_score(ytest, predY)
 test_auc = roc_auc_score(ytest, prob_diseased)
-print(f"Test accuracy: {test_accur}, Test AUC: {test_auc}")
+test_f1_score = f1_score(ytest, predY)
+print(f"Test accuracy: {test_accur}, Test AUC: {test_auc}, Test F1 Score: {test_f1_score}")
 
 
 ## Plot results
