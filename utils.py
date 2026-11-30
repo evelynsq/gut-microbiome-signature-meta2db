@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedKFold
-from sklearn.metrics import accuracy_score, roc_auc_score, confusion_matrix, ConfusionMatrixDisplay, RocCurveDisplay, f1_score
+from sklearn.metrics import accuracy_score, roc_auc_score, confusion_matrix, ConfusionMatrixDisplay, RocCurveDisplay, PrecisionRecallDisplay
 from sklearn.preprocessing import StandardScaler
 import torch
 from torch.utils.data import TensorDataset, DataLoader
@@ -427,7 +427,7 @@ def stratified_kfold_validation(kfolds,
     return validation_accur, validation_aucs
 
 
-def plot_confusion(ytest, predY, display_labels: list, outfile = None):
+def plot_confusion(ytest, predY, display_labels: list, outfile = None) -> None:
     """Plot and optionally save confusion matrix to file."""
     cm = confusion_matrix(ytest, predY)
     ConfusionMatrixDisplay(cm, display_labels=display_labels).plot(cmap='Blues')
@@ -436,11 +436,19 @@ def plot_confusion(ytest, predY, display_labels: list, outfile = None):
         plt.savefig(outfile, dpi=300)
 
 
-def plot_roc_curve(ytest, probs, outfile = None):
-    """Plot and optionally save an ROC curve."""
+def plot_roc_curve(ytest, probs, outfile = None) -> None:
+    """Plot and optionally save an ROC curve to file."""
     RocCurveDisplay.from_predictions(ytest, probs)
     plt.plot([0, 1], [0, 1], linestyle="--", label="Random Classifier", alpha=0.5, color='gray')
     plt.title("ROC AUC Curve of Test Set Predictions")
     plt.legend()
+    if outfile:
+        plt.savefig(outfile, dpi=300)
+
+
+def plot_precision_recall(ytest, probs, outfile = None) -> None:
+    """Plot and optionally save a precision-recall curve to file."""
+    PrecisionRecallDisplay.from_predictions(ytest, probs)
+    plt.title("Precision-Recall Curve of Test Set Predictions")
     if outfile:
         plt.savefig(outfile, dpi=300)

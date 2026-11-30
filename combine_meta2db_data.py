@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 
 # read in metadata - fix path as needed
-meta = pd.read_csv('../meta2db/meta2db_metadata.csv', encoding='cp1252')
+meta = pd.read_csv('meta2db/meta2db_metadata.csv', encoding='cp1252')
 
 # take only the fecal samples
 fecal_meta = meta[meta['host_body_product'] == 'feces'].copy()
@@ -20,7 +20,7 @@ all_abundances = []
 all_metas = []
 
 # directory with all the Meta2DB microbiome abundance files
-dir = Path("../meta2db/meta2db_microbiome profiles")
+dir = Path("meta2db/meta2db_microbiome profiles")
 
 for file in dir.iterdir():
     # split by underscore first

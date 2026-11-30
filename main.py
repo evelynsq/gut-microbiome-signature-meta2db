@@ -113,13 +113,17 @@ plot_confusion(ytest, predY, display_labels, outfile=cm_filename)
 roc_filename = 'images/roc-curve-test-set.png'
 plot_roc_curve(ytest, prob_diseased, outfile=roc_filename)
 
+# precision-recall curve
+pr_filename = 'images/precision-recall-test-set.png'
+plot_precision_recall(ytest, prob_diseased, outfile=pr_filename)
+
 print("Plots have been saved to the 'images/' subdirectory.")
 
 
-# Later: plot other metrics like F1 score / precision/recall curve, etc.
+# Later: make any other helpful plots?
 
 
 # Maybe later: compare to other models (logistic regression, MLP)
 
 
-# Maybe later: see how we can get the microbiota features that are driving the predictions
+# Maybe later: see how we can get the microbiome features that are driving the predictions
