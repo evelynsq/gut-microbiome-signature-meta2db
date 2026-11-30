@@ -1,39 +1,39 @@
 # Gut Microbiome Pulmonary Disease State Classification
 
-Disease state classification of pulmonary disease studies from the [Meta2DB database](https://academic.oup.com/bioinformatics/article/42/7/btag422/8723243).
+Supervised denoising autoencoder workflow for disease state classification of subjects from pulmonary disease studies, originating from the [Meta2DB database](https://academic.oup.com/bioinformatics/article/42/7/btag422/8723243).
 
 
 ## Makefile Targets Information
 
-- `environment`: Create conda environment. Activate this environment with `conda activate gut-microbiota-pulmonary`.
+- `environment`: Create conda environment. Activate this environment with `conda activate gut-microbiome-pulmonary`.
 
 - `update`: Update existing conda environment if needed.
 
-- `download`: Download Meta2DB files via Zenodo API. Data will be found in `meta2db_data/` subfolder.
+- `download`: Download Meta2DB files via Zenodo API. Downloaded data can be found in `meta2db_data/` subfolder afterwards. If the Zenodo API is unavailable for whatever reason, you can also download the corresponding data on the [Zenodo](https://zenodo.org/records/17315984) or the [Lawrence Livermore National Laboratory](https://gdo-meta2db.llnl.gov/downloads) websites.
 
 - `extract`: Extract all the microbiome profile data from `meta2db_data/meta2db_microbiome profiles.zip`.
 
-- `combine`: Combine all the Meta2DB studies' genus-level fecal microbiome data together, into the file `data/meta2db_combined_fecal_abundances.parquet`.
+- `combine`: Combine all the Meta2DB studies' genus-level fecal microbiome data together, which will be saved into the file `data/meta2db_combined_fecal_abundances.parquet` unless otherwise specified.
 
-- `run`: Perform disease state classification of Meta2DB pulmonary disease studies with model.
+- `run`: Perform disease state classification of Meta2DB pulmonary disease studies with the autoencoder model.
 
 - `clean`: Remove `meta2db_data/` subdirectory from repository.
 
-<br>
 
 ## Where to Start
 
-After creating and activating your environment, you can optionally run `make combine` to create the `data/meta2db_combined_fecal_abundances.parquet` file if it does not already exist already in your `data/` subdirectory.
+Begin by creating your environment with `make environment`, and activate it with `conda activate gut-microbiome-pulmonary`.
+
+Afterwards, you can optionally run `make combine` to create the `data/meta2db_combined_fecal_abundances.parquet` file if it does not already exist already in your `data/` subdirectory.
 
 Otherwise, you can start with `make run` to perform the full denoising autoencoder classification workflow. Please note that tuning the hyperparameters across 50 trials will take a few minutes to run.
 
 Output plots can be found in the `images/` subdirectory.
 
-<br>
 
 ## Some Noteworthy Files
 
-- `utils.py`: Helper functions that are used in the `main.py` workflow. (Still need to clean up this documentation)
+- `utils.py`: Helper functions that are used in the `main.py` workflow.
 
 - `autoencoder_model.py`: Contains the implementation of the denoising autoencoder.
 

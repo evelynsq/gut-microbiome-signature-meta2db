@@ -1,9 +1,5 @@
 """
 Script to combine all the Meta2DB studies' genus-level data specific to the gut microbiome.
-
-Meta2DB metadata and microbiome profiles can be downloaded at either of these links:
-- https://zenodo.org/records/17315984
-- https://gdo-meta2db.llnl.gov/downloads
 """
 
 from pathlib import Path
