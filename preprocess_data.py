@@ -10,21 +10,21 @@ import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
 
-# Contaminant genus list detected in sequenced negative controls
-# made for low-biomass samples like blood or airway swabs
+# Contaminant genus list detected in negative controls, 
+# originally made for low-biomass samples like blood or airway swabs.
 # Source: https://pmc.ncbi.nlm.nih.gov/articles/PMC4228153/table/Tab1/
 # Excluded: Escherichia, Enterobacter, Streptococcus, Oxalobacter which have known roles in the gut
 contaminants = {"Afipia", "Aquabacterium", "Asticcacaulis", "Aurantimonas", "Beijerinckia",
                 "Bosea", "Bradyrhizobium", "Brevundimonas", "Caulobacter", "Craurococcus",
                 "Devosia", "Hoeflea", "Mesorhizobium", "Methylobacterium", "Novosphingobium",
                 "Ochrobactrum", "Paracoccus", "Pedomicrobium", "Phyllobacterium", "Rhizobium",
-                "Roseomonas", "Sphingobium", "Sphingomonas", "Sphingopyxis",
-                "Acidovorax", "Azoarcus", "Azospira", "Burkholderia", "Comamonas", "Cupriavidus",
+                "Roseomonas", "Sphingobium", "Sphingomonas", "Sphingopyxis", "Acidovorax", 
+                "Azoarcus", "Azospira", "Burkholderia", "Comamonas", "Cupriavidus",
                 "Curvibacter", "Delftia", "Duganella", "Herbaspirillum", "Janthinobacterium",
                 "Kingella", "Leptothrix", "Limnobacter", "Massilia", "Methylophilus",
-                "Methyloversatilis", "Pelomonas", "Polaromonas", "Ralstonia",
-                "Schlegelella", "Sulfuritalea", "Undibacterium", "Variovorax", "Acinetobacter", 
-                "Enhydrobacter", "Nevskia", "Pseudoxanthomonas", "Psychrobacter", "Stenotrophomonas",
+                "Methyloversatilis", "Pelomonas", "Polaromonas", "Ralstonia", "Schlegelella", 
+                "Sulfuritalea", "Undibacterium", "Variovorax", "Acinetobacter", "Enhydrobacter", 
+                "Nevskia", "Pseudoxanthomonas", "Psychrobacter", "Stenotrophomonas",
                 "Xanthomonas", "Aeromicrobium", "Arthrobacter", "Beutenbergia", "Brevibacterium",
                 "Corynebacterium", "Curtobacterium", "Dietzia", "Geodermatophilus", "Janibacter",
                 "Kocuria", "Microbacterium", "Micrococcus", "Microlunatus", "Patulibacter", 

@@ -12,7 +12,7 @@ from torch.utils.data import TensorDataset, DataLoader
 from torch import nn, optim
 from autoencoder_model import SupervisedAutoencoder
 import optuna
-from preprocess_data import batch_correct_scaling, batch_correct_study
+from preprocess_data import batch_correct_scaling
 
 
 def train_val(XSTrain: np.ndarray, ytrain: np.ndarray, 
