@@ -34,10 +34,10 @@ Output plots can be found in the `images/` subdirectory.
 ## Submodules
 
 - `combine_meta2db_data.py`: Combines all the Meta2DB studies' genus-level data specific to the gut microbiome.
-- `preprocess_data.py`: Preprocesses the combined data (removing contaminants, filtering data to only pulmonary studies, batch correction, etc.)
-- `train_validate.py`: Train, validate, and evaluate autoencoder model.
-- `visualize_results.py`: Visualizing the results of the autoencoder classification workflow.
 - `autoencoder_model.py`: Contains the implementation of the denoising autoencoder.
+- `utils/preprocess_data.py`: Preprocesses the combined data (removing contaminants, filtering data to only pulmonary studies, batch correction, etc.)
+- `utils/train_validate.py`: Train, validate, and evaluate autoencoder model.
+- `utils/visualize_results.py`: Visualizing the results of the autoencoder classification workflow.
 
 ## Expected Example Output
 
@@ -76,4 +76,4 @@ Recent Updates:
 
 - Used SHAP to make some plots of the genus driving predictions. It's a little bit of a mixed picture biologically, we can just talk about this briefly but don't need to dive into interpreting all the top features I think.
 
-- There was starting to be a lot of functions in utils.py, so I have separated them into different module files now based on their similar functions (preprocess_data.py, train_validate.py, visualize_results.py)
+- There was starting to be a lot of functions in utils.py, so I have separated them into different module files now based on their similar functions (preprocess_data.py, train_validate.py, visualize_results.py in `util/`)
