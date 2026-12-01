@@ -6,10 +6,10 @@ update:
 
 # download Meta2DB files via Zenodo API
 download:
-	zenodo_get 17315984 -o ./meta2db_data
+	zenodo_get 17315984 -o ./data/meta2db_data
 
 # extract all the microbiome profile data from .zip
-extract: meta2db_data/meta2db_microbiome profiles.zip
+extract: data/meta2db_data/meta2db_microbiome profiles.zip
 	unzip "./meta2db_data/meta2db_microbiome profiles.zip" -d ./meta2db_data
 
 # combine all the Meta2DB studies' genus-level fecal microbiome data together
@@ -21,5 +21,5 @@ run: main.py autoencoder_model.py utils/preprocess_data.py utils/train_validate.
 	python main.py
 
 clean:
-	rm -rf ./meta2db_data
+	rm -rf ./data/meta2db_data
 
