@@ -68,4 +68,10 @@ Test accuracy: 0.9405940594059405, Test AUC: 0.9795081967213114, Test F1 Score: 
 weighted avg       0.94      0.94      0.94       101
 ```
 
-Update: I added remove_contaminants() to remove some contaminants from the features, then used SHAP to make some plots of the genus driving predictions.
+Recent Updates: 
+
+- I added remove_contaminants() to remove some contaminants from the features
+
+- Used SHAP to make some plots of the genus driving predictions. It's a little bit of a mixed picture biologically, we can just talk about this briefly but don't need to dive into interpreting all the top features I think.
+
+- There was starting to be a lot of functions in utils.py, so I have separated them into different module files now based on their similar functions (preprocess_data.py, visualize_results.py, train_validate.py)

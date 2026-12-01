@@ -3,18 +3,20 @@ Workflow for supervised denoising autoencoder classification of
 disease status for pulmonary disease studies.
 """
 
-print("Importing libraries...")
+print("Importing modules...")
 import numpy as np
 import pandas as pd
 import shap
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, roc_auc_score, f1_score, classification_report
 from skbio.stats.composition import clr
-from utils import *
 from autoencoder_model import WrappedAutoencoder
 import torch
 import optuna
-print("Finished importing libraries")
+from visualize_results import *
+from preprocess_data import *
+from train_validate import *
+print("Finished importing modules")
 
 # Parameters for autoencoder model
 device = 'cuda' if torch.cuda.is_available() else 'cpu' # set up device for use based on what is available
@@ -92,7 +94,7 @@ print(f"Final validation AUCs for each fold:\n {val_aucs}\n")
 
 ##### Evaluate on the test data now (was held out previously) #####
 # preprocess the train and test data
-XSTrain, XSTest = preprocess_data(XTrain, XTest, pulmonary_df['project_name'])
+XSTrain, XSTest = batch_correct_scaling(XTrain, XTest, pulmonary_df['project_name'])
 
 # get final probabilities from training and test evaluation with new hyperparams
 probs, _, _, _, final_model = train_val(XSTrain, ytrain, XSTest, None,
