@@ -41,22 +41,31 @@ Output plots can be found in the `images/` subdirectory.
 
 `make run` should give you the following final output in your terminal (seed 0):
 ```
-Best Hyperparameters: {'hidden_dim1': 126, 'latent_frac': 0.4931495878342799, 'lr': 0.0005486098228809554, 'weight_decay': 0.010944295036553198, 'noise_std': 0.18484208877292288, 'recon_weight': 0.017393745944806985, 'DArate': 0.27768411851328695, 'num_epochs': 18}
+Best Hyperparameters: {'hidden_dim1': 96, 'latent_frac': 0.4760955614536356, 'lr': 0.0006847398757900776, 'weight_decay': 0.011846931086917133, 'noise_std': 0.18099422691641434, 'recon_weight': 0.011262781878442794, 'DArate': 0.14110618769268365, 'num_epochs': 24}
 
 Performing stratified k-fold cross validation with the final hyperparameters...
 
-Fold 1 - Final train loss: 0.16585, Final validation loss: 0.35063, Validation accuracy: 0.87654, Validation AUC: 0.92903
-Fold 2 - Final train loss: 0.19915, Final validation loss: 0.32964, Validation accuracy: 0.87654, Validation AUC: 0.94962
-Fold 3 - Final train loss: 0.16144, Final validation loss: 0.34817, Validation accuracy: 0.85185, Validation AUC: 0.93304
-Fold 4 - Final train loss: 0.18814, Final validation loss: 0.31626, Validation accuracy: 0.86250, Validation AUC: 0.94531
-Fold 5 - Final train loss: 0.16183, Final validation loss: 0.36692, Validation accuracy: 0.82500, Validation AUC: 0.91862
+Fold 1 - Final train loss: 0.11570, Final validation loss: 0.31311, Validation accuracy: 0.87654, Validation AUC: 0.94065
+Fold 2 - Final train loss: 0.12148, Final validation loss: 0.30789, Validation accuracy: 0.86420, Validation AUC: 0.94834
+Fold 3 - Final train loss: 0.13517, Final validation loss: 0.31001, Validation accuracy: 0.87654, Validation AUC: 0.94005
+Fold 4 - Final train loss: 0.15212, Final validation loss: 0.30521, Validation accuracy: 0.87500, Validation AUC: 0.94727
+Fold 5 - Final train loss: 0.15723, Final validation loss: 0.33936, Validation accuracy: 0.85000, Validation AUC: 0.93034
 
 Final validation accuracies for each fold:
- [0.8765432098765432, 0.8765432098765432, 0.8518518518518519, 0.8625, 0.825]
+ [0.8765432098765432, 0.8641975308641975, 0.8765432098765432, 0.875, 0.85]
 Final validation AUCs for each fold:
- [0.9290322580645161, 0.9496173469387755, 0.9330357142857143, 0.9453125, 0.9186197916666666]
+ [0.9406451612903225, 0.9483418367346939, 0.9400510204081632, 0.947265625, 0.9303385416666666]
 
-Test accuracy: 0.9306930693069307, Test AUC: 0.9766393442622952
+Test accuracy: 0.9405940594059405, Test AUC: 0.9795081967213114, Test F1 Score: 0.9508196721311475
+
+              precision    recall  f1-score   support
+
+     healthy       0.93      0.93      0.93        40
+    diseased       0.95      0.95      0.95        61
+
+    accuracy                           0.94       101
+   macro avg       0.94      0.94      0.94       101
+weighted avg       0.94      0.94      0.94       101
 ```
 
-Please read through the code so we can all have a good baseline understanding before the presentation!! And let me know if anything is unclear :)
+Update: I added remove_contaminants() to remove some contaminants from the features, then used SHAP to make some plots of the genus driving predictions.

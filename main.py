@@ -6,10 +6,12 @@ disease status for pulmonary disease studies.
 print("Importing libraries...")
 import numpy as np
 import pandas as pd
+import shap
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, roc_auc_score, f1_score
+from sklearn.metrics import accuracy_score, roc_auc_score, f1_score, classification_report
 from skbio.stats.composition import clr
 from utils import *
+from autoencoder_model import WrappedAutoencoder
 import torch
 import optuna
 print("Finished importing libraries")
@@ -29,6 +31,9 @@ pulmonary_df = filter_disease_data('data/meta2db_combined_fecal_abundances.parqu
 
 # separate into training and outcome data
 X, y = features_outcome_split(pulmonary_df)
+
+# try to remove some known contaminants from features
+X = remove_contaminants(X)
 
 # train/test split data
 strat_disease_study = pulmonary_df['project_name'] + "_" + y.astype(str)
@@ -90,18 +95,20 @@ print(f"Final validation AUCs for each fold:\n {val_aucs}\n")
 XSTrain, XSTest = preprocess_data(XTrain, XTest, pulmonary_df['project_name'])
 
 # get final probabilities from training and test evaluation with new hyperparams
-probs, _, _, _ = train_val(XSTrain, ytrain, XSTest, None,
-                           noise_std=noise_std, ce_weight=ce_weight, 
-                           recon_weight=recon_weight, num_epochs=num_epochs, 
-                           batch_size=batch_size, lr=lr, weight_decay=weight_decay, 
-                           hidden_size=hidden_size, latent_size=latent_size, seed=seed, device=device)
+probs, _, _, _, final_model = train_val(XSTrain, ytrain, XSTest, None,
+                                        noise_std=noise_std, ce_weight=ce_weight, 
+                                        recon_weight=recon_weight, num_epochs=num_epochs, 
+                                        batch_size=batch_size, lr=lr, weight_decay=weight_decay, 
+                                        hidden_size=hidden_size, latent_size=latent_size, seed=seed, 
+                                        device=device)
 prob_diseased = probs[:,1]
 predY = np.argmax(probs, axis=1)
 
 test_accur = accuracy_score(ytest, predY)
 test_auc = roc_auc_score(ytest, prob_diseased)
 test_f1_score = f1_score(ytest, predY)
-print(f"Test accuracy: {test_accur}, Test AUC: {test_auc}, Test F1 Score: {test_f1_score}")
+print(f"Test accuracy: {test_accur}, Test AUC: {test_auc}, Test F1 Score: {test_f1_score}\n")
+print(classification_report(ytest, predY, target_names=['healthy', 'diseased']))
 
 
 ## Plot results
@@ -118,13 +125,36 @@ plot_roc_curve(ytest, prob_diseased, outfile=roc_filename)
 pr_filename = 'images/precision-recall-test-set.png'
 plot_precision_recall(ytest, prob_diseased, outfile=pr_filename)
 
+
+##### Assess microbiome features that are driving the predictions with SHAP #####
+XSTrain_ten = torch.tensor(XSTrain, dtype=torch.float32).to(device)
+XSTest_ten  = torch.tensor(XSTest,  dtype=torch.float32).to(device)
+
+# need to use a wrapped version of autoencoder that only returns the logits without reconstructed inputs
+wrapped_model = WrappedAutoencoder(final_model).eval()
+explainer = shap.DeepExplainer(wrapped_model, XSTrain_ten)
+shap_values = explainer.shap_values(XSTest_ten)
+
+# bar summary plot showing the top n features' average impact on model prediction across all samples
+num_features = 20
+shap_summary_bar_filename = 'images/shap-summary-plot-bar.png'
+plot_shap_summary_bar(shap_values, XTrain, num_features, shap_summary_bar_filename)
+
+# beeswarm plot version of summary plot
+shap_summary_beeswarm_filename = 'images/shap-summary-plot-beeswarm.png'
+plot_shap_summary_beeswarm(shap_values, XTrain, XSTest, num_features, shap_summary_beeswarm_filename)
+
+# waterfall plot showing the top n features' contributions to predicting a specific sample
+shap_waterfall_filename = 'images/shap-waterfall-plot.png'
+sample_idx = 2
+plot_shap_waterfall(explainer, shap_values, XTrain, sample_idx, num_features, shap_waterfall_filename)
+
+# force plot showing cumulative impacts of all features on model predictions will be saved as HTML file
+shap_force_filename = 'images/shap-force-plot.html'
+plot_shap_force(explainer, shap_values, XTrain, XSTest, shap_force_filename)
+
+
 print("Plots have been saved to the 'images/' subdirectory.")
 
 
-# Later: make any other helpful plots?
-
-
 # Maybe later: compare to other models (logistic regression, MLP)
-
-
-# Maybe later: see how we can get the microbiome features that are driving the predictions

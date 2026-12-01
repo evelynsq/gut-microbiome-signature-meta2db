@@ -12,6 +12,7 @@ dependencies:
  - scikit-learn
  - pyarrow
  - pytorch
+ - shap
  - torchvision
  - torchaudio
  - pip

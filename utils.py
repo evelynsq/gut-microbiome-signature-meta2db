@@ -1,14 +1,12 @@
 """
 Helper functions used in supervised denoising autoencoder classification workflow.
-
-Idea behind Optuna in Pytorch:
-https://www.geeksforgeeks.org/deep-learning/hyperparameter-tuning-with-optuna-in-pytorch/
 """
 
 from combatlearn import ComBat
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import shap
 from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import accuracy_score, roc_auc_score, confusion_matrix, ConfusionMatrixDisplay, RocCurveDisplay, PrecisionRecallDisplay
 from sklearn.preprocessing import StandardScaler
@@ -17,6 +15,38 @@ from torch.utils.data import TensorDataset, DataLoader
 from torch import nn, optim
 from autoencoder_model import SupervisedAutoencoder
 import optuna
+
+# Contaminant genus list detected in sequenced negative controls
+# made for low-biomass samples like blood or airway swabs
+# Source: https://pmc.ncbi.nlm.nih.gov/articles/PMC4228153/table/Tab1/
+# Excluded: Escherichia, Enterobacter, Streptococcus, Oxalobacter which have known roles in the gut
+contaminants = {"Afipia", "Aquabacterium", "Asticcacaulis", "Aurantimonas", "Beijerinckia",
+                "Bosea", "Bradyrhizobium", "Brevundimonas", "Caulobacter", "Craurococcus",
+                "Devosia", "Hoeflea", "Mesorhizobium", "Methylobacterium", "Novosphingobium",
+                "Ochrobactrum", "Paracoccus", "Pedomicrobium", "Phyllobacterium", "Rhizobium",
+                "Roseomonas", "Sphingobium", "Sphingomonas", "Sphingopyxis",
+                "Acidovorax", "Azoarcus", "Azospira", "Burkholderia", "Comamonas", "Cupriavidus",
+                "Curvibacter", "Delftia", "Duganella", "Herbaspirillum", "Janthinobacterium",
+                "Kingella", "Leptothrix", "Limnobacter", "Massilia", "Methylophilus",
+                "Methyloversatilis", "Pelomonas", "Polaromonas", "Ralstonia",
+                "Schlegelella", "Sulfuritalea", "Undibacterium", "Variovorax", "Acinetobacter", 
+                "Enhydrobacter", "Nevskia", "Pseudoxanthomonas", "Psychrobacter", "Stenotrophomonas",
+                "Xanthomonas", "Aeromicrobium", "Arthrobacter", "Beutenbergia", "Brevibacterium",
+                "Corynebacterium", "Curtobacterium", "Dietzia", "Geodermatophilus", "Janibacter",
+                "Kocuria", "Microbacterium", "Micrococcus", "Microlunatus", "Patulibacter", 
+                "Propionibacterium", "Rhodococcus", "Tsukamurella", "Abiotrophia", "Bacillus", 
+                "Brevibacillus", "Brochothrix", "Facklamia", "Paenibacillus", "Chryseobacterium", 
+                "Dyadobacter", "Flavobacterium", "Hydrotalea", "Niastella", "Olivibacter", 
+                "Pedobacter", "Wautersiella", "Deinococcus"}
+
+def remove_contaminants(X: pd.DataFrame, contaminants: set = contaminants) -> pd.DataFrame:
+    """Drop the genus feature columns found on the contaminant list."""
+    lookup = {c.lower() for c in contaminants}
+    to_drop = [col for col in X.columns if col.lower() in lookup]
+    X_dropped = X.drop(columns=to_drop)
+    print(f"Removing {len(to_drop)} contaminant features: {to_drop}")
+
+    return X_dropped
 
 
 def filter_disease_data(filename: str = 'data/meta2db_combined_fecal_abundances.parquet',
@@ -46,6 +76,7 @@ def filter_disease_data(filename: str = 'data/meta2db_combined_fecal_abundances.
 
     return disease_cat_df
 
+
 def features_outcome_split(disease_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     """
     Split data into its microbiome features and the disease status outcome.
@@ -73,6 +104,7 @@ def features_outcome_split(disease_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.S
 
     return X, y
 
+
 def filter_feature_presence(train_data: pd.DataFrame, percentage: float = 0.15) -> pd.DataFrame:
     """
     Filter to only keep features present in at least a certain 
@@ -96,6 +128,7 @@ def filter_feature_presence(train_data: pd.DataFrame, percentage: float = 0.15) 
     print(f"{train_data.shape[1]} features kept...")
 
     return train_data
+
 
 def batch_correct_study(XTrain: pd.DataFrame, 
                         XTest: pd.DataFrame, 
@@ -170,7 +203,8 @@ def train_val(XSTrain: np.ndarray, ytrain: np.ndarray, XSVal: np.ndarray,
               weight_decay: float = 2e-2, 
               hidden_size: int = 64, 
               latent_size: int = 16, 
-              seed: int = 0, device: str = 'cpu') -> tuple[np.ndarray, list, list, list]:
+              seed: int = 0, 
+              device: str = 'cpu') -> tuple[np.ndarray, list, list, list, nn.Module]:
     """
     Train a model per each fold and return the predicted probabilities for 
     validation data, along with total training loss, total validation loss, 
@@ -260,7 +294,7 @@ def train_val(XSTrain: np.ndarray, ytrain: np.ndarray, XSVal: np.ndarray,
         # convert to probabilities
         probs = torch.softmax(val_logits, dim=1).cpu().numpy()
 
-    return probs, train_losses, val_losses, val_ce_losses
+    return probs, train_losses, val_losses, val_ce_losses, model
 
 
 def get_kfolds(XTrain, ytrain, disease_df, k=5, seed=0) -> list[list[np.ndarray]]:
@@ -336,7 +370,7 @@ def objective(trial, kfolds, ce_weight, batch_size: int = 32, device: str = 'cpu
     # run a k-fold cross validation - optimize the mean validation loss across the folds
     fold_ce_losses = []
     for i, fold in enumerate(kfolds):
-        _, _, _, val_ce_losses = train_val(fold[0], fold[1], fold[2], fold[3],
+        _, _, _, val_ce_losses, _ = train_val(fold[0], fold[1], fold[2], fold[3],
                                            noise_std=noise_std, ce_weight=ce_weight, 
                                            recon_weight=recon_weight, num_epochs=num_epochs, 
                                            batch_size=batch_size, DArate=DArate,
@@ -382,7 +416,7 @@ def stratified_kfold_validation(kfolds,
     # use the folds we already computed, try out the model on this
     for i, (XSTrain, ytrain, XSVal, yval) in enumerate(kfolds):
 
-        val_probs, train_losses, val_losses, _ = train_val(XSTrain, ytrain, XSVal, yval, 
+        val_probs, train_losses, val_losses, _, _ = train_val(XSTrain, ytrain, XSVal, yval, 
                                                         lr = lr, weight_decay=weight_decay,
                                                         hidden_size=hidden_size, latent_size=latent_size,
                                                         noise_std=noise_std, ce_weight=ce_weight, 
@@ -423,6 +457,7 @@ def stratified_kfold_validation(kfolds,
         plt.legend()
         plt.tight_layout()
         plt.savefig(outfile, dpi=300)
+        plt.close()
 
     return validation_accur, validation_aucs
 
@@ -434,6 +469,7 @@ def plot_confusion(ytest, predY, display_labels: list, outfile = None) -> None:
     plt.title("Confusion Matrix of Test Set Predictions")
     if outfile:
         plt.savefig(outfile, dpi=300)
+    plt.close()
 
 
 def plot_roc_curve(ytest, probs, outfile = None) -> None:
@@ -444,6 +480,7 @@ def plot_roc_curve(ytest, probs, outfile = None) -> None:
     plt.legend()
     if outfile:
         plt.savefig(outfile, dpi=300)
+    plt.close()
 
 
 def plot_precision_recall(ytest, probs, outfile = None) -> None:
@@ -452,3 +489,51 @@ def plot_precision_recall(ytest, probs, outfile = None) -> None:
     plt.title("Precision-Recall Curve of Test Set Predictions")
     if outfile:
         plt.savefig(outfile, dpi=300)
+    plt.close()
+
+# Reference for making SHAP plots: 
+# https://medium.com/@naveed88375/deep-learning-model-interpretability-with-shap-63598b7aeff8
+def plot_shap_summary_bar(shap_values, XTrain, num_features, outfile=None) -> None:
+    """Plot and optionally save SHAP summary bar plot."""
+    shap.summary_plot(shap_values[:,:,1], feature_names = XTrain.columns,
+                       max_display=num_features, plot_type='bar', show=False,
+                       rng=np.random.default_rng(0))
+    plt.title("Top Microbiome Genus-Level Features Driving Disease State Prediction")
+    plt.xlabel("mean(|SHAP value|) for Diseased Class")
+    if outfile:
+        plt.savefig(outfile, dpi=300, bbox_inches='tight')
+    plt.close()
+
+
+def plot_shap_summary_beeswarm(shap_values, XTrain, XSTest, num_features, outfile=None) -> None:
+    """Plot and optionally save SHAP summary beeswarm plot."""
+    shap.summary_plot(shap_values[:,:,1], XSTest, feature_names = XTrain.columns,
+                       max_display=num_features, show=False,
+                       rng=np.random.default_rng(0))
+    plt.title("Top Microbiome Genus-Level Features Driving Disease State Prediction")
+    plt.xlabel("SHAP Value (Impact on Diseased-Class Output)")
+    if outfile:
+        plt.savefig(outfile, dpi=300, bbox_inches='tight')
+    plt.close()
+
+
+def plot_shap_waterfall(explainer, shap_values, XTrain, sample_idx, num_features, 
+                        outfile = None) -> None:
+    """Plot and optionally save SHAP waterfall plot for one sample showing 
+    each feature's impact on its 'diseased' prediction decisions."""
+    shap.plots._waterfall.waterfall_legacy(float(explainer.expected_value[1]), 
+                                           shap_values[sample_idx,:,1], max_display=num_features,
+                                           feature_names = XTrain.columns, show=False)
+    plt.title(f"Top Microbiome Features' Impacts on Driving Disease Prediction\n(Test Sample {sample_idx})")
+    if outfile:
+        plt.savefig(outfile, dpi=300, bbox_inches='tight')
+    plt.close()
+
+
+def plot_shap_force(explainer, shap_values, XTrain, XSTest, outfile) -> None:
+    """Plot and save SHAP force plot as HTML file, 
+    showing cumulative impact of all features on model predictions."""
+    plot = shap.plots.force(float(explainer.expected_value[1]), shap_values[:,:,1], 
+                            features = XSTest, feature_names = XTrain.columns)
+    shap.save_html(outfile, plot)
+    

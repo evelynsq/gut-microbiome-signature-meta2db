@@ -2,7 +2,7 @@ environment:
 	conda env create -f environment.yml
 
 update:
-	conda env update -n gut-microbiota-pulmonary -f environment.yml --prune
+	conda env update -n gut-microbiome-pulmonary -f environment.yml --prune
 
 # download Meta2DB files via Zenodo API
 download:
