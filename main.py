@@ -97,7 +97,7 @@ print(f"Final validation AUCs for each fold:\n {val_aucs}\n")
 XSTrain, XSTest = batch_correct_scaling(XTrain, XTest, pulmonary_df['project_name'])
 
 # get final probabilities from training and test evaluation with new hyperparams
-probs, _, _, _, final_model = train_val(XSTrain, ytrain, XSTest, None,
+probs, _, _, _, final_autoencoder = train_val(XSTrain, ytrain, XSTest, None,
                                         noise_std=noise_std, ce_weight=ce_weight, 
                                         recon_weight=recon_weight, num_epochs=num_epochs, 
                                         batch_size=batch_size, lr=lr, weight_decay=weight_decay, 
@@ -133,7 +133,7 @@ XSTrain_ten = torch.tensor(XSTrain, dtype=torch.float32).to(device)
 XSTest_ten  = torch.tensor(XSTest,  dtype=torch.float32).to(device)
 
 # need to use a wrapped version of autoencoder that only returns the logits without reconstructed inputs
-wrapped_model = WrappedAutoencoder(final_model).eval()
+wrapped_model = WrappedAutoencoder(final_autoencoder).eval()
 explainer = shap.DeepExplainer(wrapped_model, XSTrain_ten)
 shap_values = explainer.shap_values(XSTest_ten)
 
@@ -148,7 +148,7 @@ plot_shap_summary_beeswarm(shap_values, XTrain, XSTest, num_features, shap_summa
 
 # waterfall plot showing the top n features' contributions to predicting a specific sample
 shap_waterfall_filename = 'images/shap-waterfall-plot.png'
-sample_idx = 2
+sample_idx = 3
 plot_shap_waterfall(explainer, shap_values, XTrain, sample_idx, num_features, shap_waterfall_filename)
 
 # force plot showing cumulative impacts of all features on model predictions will be saved as HTML file
@@ -157,6 +157,3 @@ plot_shap_force(explainer, shap_values, XTrain, XSTest, shap_force_filename)
 
 
 print("Plots have been saved to the 'images/' subdirectory.")
-
-
-# Maybe later: compare to other models (logistic regression, MLP)

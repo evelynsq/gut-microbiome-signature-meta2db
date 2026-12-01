@@ -1,6 +1,6 @@
 # Gut Microbiome Pulmonary Disease State Classification
 
-Supervised denoising autoencoder workflow for disease state classification of subjects from pulmonary disease studies, originating from the [Meta2DB database](https://academic.oup.com/bioinformatics/article/42/7/btag422/8723243).
+Supervised denoising autoencoder workflow for disease state classification of subjects from pulmonary disease studies, originating from the [Meta2DB database](https://academic.oup.com/bioinformatics/article/42/7/btag422/8723243) curated by the Lawrence Livermore National Laboratory.
 
 
 ## Makefile Targets Information
@@ -9,7 +9,7 @@ Supervised denoising autoencoder workflow for disease state classification of su
 
 - `update`: Update existing conda environment if needed.
 
-- `download`: Download Meta2DB files via Zenodo API. Downloaded data can be found in `meta2db_data/` subfolder afterwards. If the Zenodo API is unavailable for whatever reason, you can also download the corresponding data on the [Zenodo](https://zenodo.org/records/17315984) or the [Lawrence Livermore National Laboratory](https://gdo-meta2db.llnl.gov/downloads) websites.
+- `download`: Download Meta2DB files via Zenodo API. The downloaded data can be found in the `meta2db_data/` subfolder afterwards. If the Zenodo API is unavailable for whatever reason, you can also download the corresponding data on the [Zenodo](https://zenodo.org/records/17315984) or [Lawrence Livermore National Laboratory](https://gdo-meta2db.llnl.gov/downloads) database webpages.
 
 - `extract`: Extract all the microbiome profile data from `meta2db_data/meta2db_microbiome profiles.zip`.
 
@@ -22,24 +22,26 @@ Supervised denoising autoencoder workflow for disease state classification of su
 
 ## Where to Start
 
-Begin by creating your environment with `make environment`, and activate it with `conda activate gut-microbiome-pulmonary`.
+1. Begin by creating your environment with `make environment`, and activate it with `conda activate gut-microbiome-pulmonary`.
 
-Afterwards, you can optionally download the Meta2DB data with `make download`, then run `make combine` to create the `data/meta2db_combined_fecal_abundances.parquet` file if it does not already exist already in your `data/` subdirectory.
+2. Afterwards, you can optionally download the Meta2DB data with `make download`, then run `make combine` to create the `data/meta2db_combined_fecal_abundances.parquet` file if it does not already exist already in your `data/` subdirectory.
 
-Otherwise, you can start with `make run` to perform the full denoising autoencoder classification workflow. Please note that tuning the hyperparameters across 50 trials will take a few minutes to run.
+3. Otherwise, you can start with `make run` to perform the full denoising autoencoder classification workflow. Please note that tuning the hyperparameters across 50 trials will take a few minutes to run.
 
 Output plots can be found in the `images/` subdirectory.
 
 
-## Some Noteworthy Files
+## Submodules
 
-- `utils.py`: Helper functions that are used in the `main.py` workflow.
-
+- `combine_meta2db_data.py`: Combines all the Meta2DB studies' genus-level data specific to the gut microbiome.
+- `preprocess_data.py`: Preprocesses the combined data (removing contaminants, filtering data to only pulmonary studies, batch correction, etc.)
+- `train_validate.py`: Train, validate, and evaluate autoencoder model.
+- `visualize_results.py`: Visualizing the results of the autoencoder classification workflow.
 - `autoencoder_model.py`: Contains the implementation of the denoising autoencoder.
 
-<br>
+## Expected Example Output
 
-`make run` should give you the following final output in your terminal (seed 0):
+`make run` should give you the following final output in your terminal with seed = 0:
 ```
 Best Hyperparameters: {'hidden_dim1': 96, 'latent_frac': 0.4760955614536356, 'lr': 0.0006847398757900776, 'weight_decay': 0.011846931086917133, 'noise_std': 0.18099422691641434, 'recon_weight': 0.011262781878442794, 'DArate': 0.14110618769268365, 'num_epochs': 24}
 
@@ -74,4 +76,4 @@ Recent Updates:
 
 - Used SHAP to make some plots of the genus driving predictions. It's a little bit of a mixed picture biologically, we can just talk about this briefly but don't need to dive into interpreting all the top features I think.
 
-- There was starting to be a lot of functions in utils.py, so I have separated them into different module files now based on their similar functions (preprocess_data.py, visualize_results.py, train_validate.py)
+- There was starting to be a lot of functions in utils.py, so I have separated them into different module files now based on their similar functions (preprocess_data.py, train_validate.py, visualize_results.py)

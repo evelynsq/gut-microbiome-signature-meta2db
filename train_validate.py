@@ -1,5 +1,6 @@
 """
-Helper functions used in supervised denoising autoencoder classification workflow.
+Helper functions for training, validation, and evaluation in supervised denoising autoencoder 
+classification workflow.
 """
 
 import matplotlib.pyplot as plt
@@ -14,8 +15,8 @@ import optuna
 from preprocess_data import batch_correct_scaling, batch_correct_study
 
 
-def train_val(XSTrain: np.ndarray, ytrain: np.ndarray, XSVal: np.ndarray, 
-              yval: np.ndarray | None =None, 
+def train_val(XSTrain: np.ndarray, ytrain: np.ndarray, 
+              XSOther: np.ndarray, yval: np.ndarray | None =None, 
               # hyperparameters for model
               noise_std: float = 0.15, 
               ce_weight: float = 1, 
@@ -44,7 +45,7 @@ def train_val(XSTrain: np.ndarray, ytrain: np.ndarray, XSVal: np.ndarray,
     # convert the data into tensors
     XTrain_ten = torch.tensor(XSTrain, dtype=torch.float32)
     ytrain_ten = torch.tensor(ytrain.to_numpy(), dtype=torch.long)
-    XVal_ten = torch.tensor(XSVal, dtype=torch.float32).to(device)
+    XVal_ten = torch.tensor(XSOther, dtype=torch.float32).to(device)
     yval_ten = torch.tensor(yval.to_numpy(), dtype=torch.long).to(device) if yval is not None else None
 
     train_loader = DataLoader(TensorDataset(XTrain_ten, ytrain_ten), 
