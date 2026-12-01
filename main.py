@@ -13,9 +13,9 @@ from skbio.stats.composition import clr
 from autoencoder_model import WrappedAutoencoder
 import torch
 import optuna
-from visualize_results import *
-from preprocess_data import *
-from train_validate import *
+from utils.visualize_results import *
+from utils.preprocess_data import *
+from utils.train_validate import *
 print("Finished importing modules")
 
 # Parameters for autoencoder model

@@ -17,7 +17,7 @@ combine: combine_meta2db_data.py
 	python combine_meta2db_data.py
 
 # perform disease state classification of Meta2DB pulmonary disease studies with model
-run: train_validate.py autoencoder_model.py preprocess_data.py visualize_results.py main.py
+run: main.py autoencoder_model.py utils/preprocess_data.py utils/train_validate.py utils/visualize_results.py
 	python main.py
 
 clean:
